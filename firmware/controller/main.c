@@ -1,30 +1,17 @@
-#include "../input/controller_link.h"
+#include "joystick_axis.h"
 
 #include "hardware/adc.h"
 #include "hardware/uart.h"
 #include "pico/stdlib.h"
 
 enum {
-    TURN_GPIO = 26, TURN_ADC = 0, ADC_MAX = 4095,
-    CENTER_MIN = 1024, CENTER_MAX = 3071, CALIBRATION_SAMPLES = 128,
-    DEAD_ZONE = 160, DEBOUNCE_MS = 8
+    TURN_GPIO = 26, TURN_ADC = 0, CALIBRATION_SAMPLES = 128, DEBOUNCE_MS = 8
 };
 
 static const unsigned button_gpio[BUTTON_COUNT] = {
     [BUTTON_W] = 2, [BUTTON_A] = 3, [BUTTON_S] = 4, [BUTTON_D] = 5,
     [BUTTON_FIRE] = 6, [BUTTON_USE] = 7, [BUTTON_WEAPON] = 8, [BUTTON_MENU] = 9
 };
-
-static int turn_axis(int sample, int center)
-{
-    int offset = sample - center;
-    if (offset > DEAD_ZONE)
-        return (offset - DEAD_ZONE) * CONTROLLER_AXIS_MAX /
-               (ADC_MAX - center - DEAD_ZONE);
-    if (offset < -DEAD_ZONE)
-        return (offset + DEAD_ZONE) * CONTROLLER_AXIS_MAX / (center - DEAD_ZONE);
-    return 0;
-}
 
 int main(void)
 {
@@ -42,9 +29,8 @@ int main(void)
         center_sum += adc_read();
         sleep_ms(1);
     }
-    int center = center_sum / CALIBRATION_SAMPLES;
-    if (center < CENTER_MIN || center > CENTER_MAX)
-        center = ADC_MAX / 2;
+    // The stick must be released at power-up: its spring position is the center.
+    int center = joystick_center(center_sum / CALIBRATION_SAMPLES);
 
     uart_init(uart0, CONTROLLER_BAUD);
     gpio_set_function(CONTROLLER_TX_GPIO, GPIO_FUNC_UART);
@@ -70,7 +56,7 @@ int main(void)
 
         filtered = (3 * filtered + adc_read() + 2) / 4;
         if (now - last_send >= CONTROLLER_PERIOD_MS && !(uart_get_hw(uart0)->fr & UART_UARTFR_BUSY_BITS)) {
-            uint8_t axis = (uint8_t)(turn_axis(filtered, center) + CONTROLLER_AXIS_BIAS);
+            uint8_t axis = (uint8_t)(joystick_axis(filtered, center) + CONTROLLER_AXIS_BIAS);
             const uint8_t frame[] = { CONTROLLER_SYNC, stable, axis,
                                       controller_crc(stable, axis) };
             // The idle UART has room for the entire frame in its TX FIFO.
