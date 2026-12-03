@@ -1,0 +1,201 @@
+--- a/vendor/rp2040-doom/src/doom/d_think.h
++++ b/vendor/rp2040-doom/src/doom/d_think.h
+@@ -22,6 +22,8 @@
+
+ #ifndef __D_THINK__
+ #define __D_THINK__
++
++#include <string.h>
+
+
+
+--- a/vendor/rp2040-doom/src/doom/p_maputl.c
++++ b/vendor/rp2040-doom/src/doom/p_maputl.c
+@@ -24,6 +24,9 @@
+
+
+ #include <stdlib.h>
++#if PICO_ON_DEVICE
++#include "pico/types.h"
++#endif
+
+
+ #include "m_bbox.h"
+--- a/device/CMakeLists.txt
++++ b/device/CMakeLists.txt
+@@ -21,7 +21,7 @@
+ # scaffolding here and let ThumbyOne consume our ELF directly.
+ # Standalone build is unchanged.
+ if (NOT THUMBYONE_SLOT_MODE)
+-    set(PICO_BOARD tinycircuits_thumby_color_rp2350)
++    set(PICO_BOARD pico2_w CACHE STRING "Game board")
+     set(PICO_PLATFORM rp2350)
+     include(${PICO_SDK_PATH}/pico_sdk_init.cmake)
+
+@@ -106,23 +106,18 @@
+     ${PORT}/opl_thumby.c
+     ${PORT}/i_system_thumby.c
+     ${PORT}/i_timer_thumby.c
+-    ${PORT}/i_input_thumby.c
+-    ${PORT}/doom_overlay_menu.c
++    ${PICO_DOOM_PLATFORM}/minimal_io.c
+     ${PORT}/stubs_thumby.c
+     ${PORT}/w_file_thumby.c
+     ${PORT}/thumby_hud.c
+     ${VSRC}/pd_render.cpp
+-    ${PORT}/doom1_whd.S
+ )
+
+ # ----------------------------------------------------------------------
+ # Executable
+ # ----------------------------------------------------------------------
+ add_executable(thumbydoom
+-    doom_device_main.c
+-    doom_lcd_gc9107.c
+-    doom_buttons.c
+-    doom_audio_pwm.c
++    ${PICO_DOOM_PLATFORM}/platform.c
+     doom_font.c
+     ${DOOM_PORT_SRC}
+     ${DOOM_COMMON_SRC}
+@@ -269,6 +264,7 @@
+     USE_PICO_NET=1
+
+     NO_FILE_ACCESS=1
++    PICO_DOOM_MINIMAL=1
+     SAVE_COMPRESSED=1
+     LOAD_COMPRESSED=1
+
+@@ -304,7 +300,7 @@
+     EMU8950_NO_RATECONV=1
+     # Core0 stack: 8KB (Doom BSP + pd_render + thinkers need depth).
+     # Core1 stack: 2KB (sound mixer only).
+-    PICO_STACK_SIZE=0x2000
++    PICO_STACK_SIZE=0x1000
+     PICO_CORE1_STACK_SIZE=0x800
+     NO_IERROR=1
+     NO_ZONE_DEBUG=1
+@@ -359,7 +355,11 @@
+     -Wl,--wrap=panic_unsupported
+ )
+
++add_subdirectory("${PICO_DOOM_PLATFORM}/../display" display)
++target_link_options(thumbydoom PRIVATE "-Wl,--defsym=doom1_whd_data=0x10100000")
+ target_link_libraries(thumbydoom PRIVATE
++    st7735
++    hardware_uart
+     pico_stdlib
+     pico_multicore
+     pico_flash
+--- a/vendor/rp2040-doom/src/i_sound.c
++++ b/vendor/rp2040-doom/src/i_sound.c
+@@ -250,7 +250,7 @@
+     // Disable all sound output.
+     //
+
+-    nosound = M_CheckParm("-nosound") > 0;
++    nosound = true;
+
+     //!
+     // @vanilla
+--- a/port/i_picosound_thumby.c
++++ b/port/i_picosound_thumby.c
+@@ -30,8 +30,12 @@
+ #endif
+
+ /* Our PWM audio driver */
+-extern void doom_audio_pwm_push(const int16_t *samples, int n_samples);
+-extern int  doom_audio_pwm_room(void);
++static void doom_audio_pwm_push(const int16_t *samples, int n_samples)
++{
++    (void)samples;
++    (void)n_samples;
++}
++static int doom_audio_pwm_room(void) { return 0; }
+
+ #define ADPCM_BLOCK_SIZE 128
+ #define ADPCM_SAMPLES_PER_BLOCK_SIZE 249
+@@ -220,8 +224,7 @@
+         }
+         for (int i = count; i < n_samples; i++) mix[i] = 0;
+         /* Apply music volume from overlay menu (0-10). */
+-        extern int overlay_menu_get_music(void);
+-        int mvol = overlay_menu_get_music();
++        const int mvol = 0;
+         if (mvol < 10) {
+             for (int i = 0; i < n_samples; i++)
+                 mix[i] = mix[i] * mvol / 10;
+@@ -263,8 +266,7 @@
+     }
+
+     /* Apply master volume (0-10) and clamp → int16 output. */
+-    extern int overlay_menu_get_volume(void);
+-    int vol = overlay_menu_get_volume();
++    const int vol = 0;
+     for (int i = 0; i < n_samples; i++) {
+         int32_t s = mix[i] * vol / 10;
+         if (s > 32767)  s = 32767;
+@@ -408,8 +410,7 @@
+ }
+
+ void I_PicoSoundFade(boolean in) {
+-    fade_state = in ? FS_FADE_IN : FS_FADE_OUT;
+-    fade_level = in ? FADE_STEP : 0x10000 - FADE_STEP;
++    (void)in;
+ }
+
+ boolean I_PicoSoundFading(void) {
+--- a/vendor/rp2040-doom/src/doom/p_saveg.c
++++ b/vendor/rp2040-doom/src/doom/p_saveg.c
+@@ -2636,7 +2636,7 @@
+
+ }
+
+-#if PICO_ON_DEVICE
++#if PICO_ON_DEVICE && !PICO_DOOM_MINIMAL
+ #include "w_wad.h"
+ #include "picoflash.h"
+ #include "hardware/sync.h"
+--- a/port/stubs_thumby.c
++++ b/port/stubs_thumby.c
+@@ -25,7 +25,7 @@
+ /* player_name is defined by m_menu.c */
+
+ #include "picoflash.h"
+-#if PICO_ON_DEVICE
++#if PICO_ON_DEVICE && !PICO_DOOM_MINIMAL
+ #include "hardware/flash.h"
+ #include "hardware/sync.h"
+ #include "pico/flash.h"
+--- a/vendor/rp2040-doom/src/d_event.c
++++ b/vendor/rp2040-doom/src/d_event.c
+@@ -28,3 +28,8 @@
+ #else
++/* A controller poll can post eight edges plus menu aliases. */
++#if PICO_DOOM_MINIMAL
++#define MAXEVENTS 16
++#else
+ #define MAXEVENTS 8
++#endif
+ #endif
+--- a/vendor/rp2040-doom/src/doom/g_game.c
++++ b/vendor/rp2040-doom/src/doom/g_game.c
+@@ -400,7 +400,11 @@
++#if PICO_DOOM_MINIMAL
++    speed = true;
++#else
+     speed = key_speed >= NUMKEYS
+          || is_gamekeydown(key_speed)
+ #if !NO_USE_JOYSTICK
+          || joybspeed >= MAX_JOY_BUTTONS
+          || joybuttons[joybspeed]
+ #endif
+          ;
++#endif
+@@ -1151,1 +1155,5 @@
+-    oldgamestate = gamestate;
++#if PICO_DOOM_MINIMAL
++    extern void PicoDoom_SendTelemetry(void);
++    PicoDoom_SendTelemetry();
++#endif
++    oldgamestate = gamestate;

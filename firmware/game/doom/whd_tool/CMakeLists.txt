@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(pico_doom_whd_tool C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 14)
+if(NOT EXISTS "${DOOM_VENDOR}/src/whd_gen/CMakeLists.txt")
+    message(FATAL_ERROR "Set DOOM_VENDOR to the prepared vendor/rp2040-doom directory")
+endif()
+add_subdirectory("${DOOM_VENDOR}/src/adpcm-xq" adpcm)
+add_subdirectory("${DOOM_VENDOR}/src/whd_gen" whd_gen)
+# The vendored tool relied on older standard library headers to include stdint.
+target_compile_options(whd_gen PRIVATE -include stdint.h)

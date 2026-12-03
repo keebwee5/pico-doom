@@ -1,0 +1,92 @@
+# Registro de pruebas y evidencia
+
+**Estado inicial:** no se han ejecutado pruebas del proyecto desde esta plantilla.
+
+| ID | Fecha | Commit | Prueba | Esperado | Observado | Estado | Evidencia |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| T-000 | 2026-11-19 | — | Plantilla creada | Documentos iniciales | No es prueba física | PROPOSED | — |
+
+## Matriz de pruebas esperadas (no ejecutadas)
+- T-101: ST7735 colores + ventana completa, orientación/offset.
+- T-102: throughput SPI y estimación/medición FPS con patrón.
+- T-201: DOOM inicia, frames legibles, tiempos, memoria.
+- T-301: 8 botones + ADC y latencia/desconexión.
+- T-401: serialización/parseo UART, pérdida/corrupción.
+- T-402: dashboard HTTP local con información recibida por UART.
+- T-501: secuencia completa sin PC corriendo DOOM.
+
+Para cada ejecución agregar subsección con conexión, comando, logs y ubicación de foto/video; no inventar números.
+
+## T-001 — Preflight de compilación upstream, F0.2
+
+- Fecha y fuente: 2026-11-19, terminal local, proyecto `8da2f26`, PicoPlus `6fbb762cfde8f02f2848b5157ac9ac74bacf4844`.
+- Placa/firmware previstos: Pico 2 + breakout DVI, target standalone `doom_tiny` shareware. Sin conexión física. `NOT-RUN-HW`.
+- Comandos y resultado observado:
+
+  ```text
+  $ bash scripts/doctor.sh
+  [MISSING] ninja
+  [MISSING] picotool
+  [WARN] PICO_SDK_PATH not set
+  $ cd third_party/pico-doom
+  $ bash ./adafruitdvisd-build.sh
+  ERROR: PICO_SDK_PATH is not set.
+
+  Set the toolchain paths first, for example:
+      export PICO_SDK_PATH=$HOME/pico/pico-sdk
+      export PICO_EXTRAS_PATH=$HOME/pico/pico-extras
+      export PICO_PIO_USB_PATH=$HOME/pico/Pico-PIO-USB
+  See README.md, section "Building".
+  ```
+
+- Esperado: configurar, enlazar ELF, producir mapa y UF2 del juego y de los datos. Observado: salida 1 en `pico-env.sh` antes de CMake. Estado `BLOCKED`. El mensaje enumera rutas genéricas; el perfil seleccionado no requiere Pico-PIO-USB.
+- Siguiente paso: preparar SDK con TinyUSB y extras, verificar ARM GCC y picotool y repetir en una copia temporal según [F0](../03_FEASIBILITY.md#build-original-y-condiciones-para-avanzar).
+
+## T-002 — Inspección estática de fuentes, F0.1
+
+- Fecha y fuente: 2026-11-19, proyecto `8da2f26`, checkout PicoPlus fijado y árbol remoto de Thumby `77982bc3990a6b0c404d86280a9f36ae4d9e9cc9`. Sin placa/conexión. `NOT-RUN-HW`.
+- Comandos: `git submodule status --recursive`, `stat -c '%s %n' third_party/pico-doom/doom1.whx`, `sha256sum third_party/pico-doom/doom1.whx`. Para Thumby, clon temporal con `--filter=blob:none --no-checkout`, seguido de `git ls-tree -r HEAD` y `git show HEAD:docs/BUILDING.md`.
+- Esperado: localizar backend, entradas, estado de juego y árboles compilables. Observado: PicoPlus expone esas fuentes y WHX de 1 800 344 bytes. Thumby contiene docs, script y binarios; su guía referencia archivos fuente ausentes. Estado de la adaptación `PROPOSED`. Rutas y comparación en [F0](../03_FEASIBILITY.md).
+
+## T-103 — Compilación del patrón ST7735, F1.1
+
+- 2026-11-19. Rama `feature/F1.1-st7735-game` desde `d43419d`. Target `pico2_w`, firmware `display_probe`, sin placa conectada.
+- Comando de configuración y build en [runbook](../05_RUNBOOK.md#dependencias-y-compilación-del-patrón). El primer intento de CMake falló al resolver GitHub para picotool. Se recuperó con la descarga autorizada a `/tmp`. Compilación final salida 0.
+- `picotool info -a` identificó `pico2_w`, RP2350 ARM Secure, Pico SDK 2.3.1. Binario 23 856 B, UF2 48 640 B. Un buffer de ocho filas ocupa 2 560 B. `BUILD-PASS`.
+- Evidencia local `/tmp/pico-display-final.log` y `/tmp/pico-display-uf2/display_probe.elf.map`. T-101 y T-102 siguen `NOT-RUN-HW`. Siguiente paso, patrón, foto/video y log CDC.
+
+## T-202 — Compilación del motor y empaquetado, F2.1
+
+- 2026-11-19. Base `d43419d`, upstream ThumbyDOOM `22070a1`, target `pico2_w`, sin placa/conexión física.
+- Ejecutado `bash scripts/build-doom-st7735.sh /tmp/pico-game-deps/thumby /tmp/pico-game-build-final` con `PICO_SDK_PATH=/tmp/pico-game-deps/pico-sdk` y picotool compartido. El primer enlace falló por una pila de 8 KiB en SCRATCH_Y de 4 KiB y símbolos duplicados de temporización. Se cambió la integración CMake del driver a INTERFACE y se ajustó el tamaño de pila efectivo. La compilación también requirió incluir el typedef SDK para `uint`.
+- El build final salió 0 y `picotool info -a` verificó board `pico2_w`, ARM Secure, SDK 2.3.1, firmware `0x10000000..0x1004382c` exclusivo. Binario 276 524 B y UF2 553 984 B. `BUILD-PASS`.
+- `arm-none-eabi-size -A` reportó `.bss` 449 724 B (incluye zona DOOM de 160 KiB y buffer de 32 KiB), `.data` 5 572 B, zona de vectores 272 B, reserva de heap SDK 2 048 B y pilas reservadas de 4 096 y 2 048 B. Quedan 68 716 B entre `__end__` y el fin de la SRAM principal, antes de descontar la reserva de heap. No se midió uso pico de pila/zona ni FPS.
+- Conversor host compilado con salida 0. `whd_gen DOOM1.WAD doom1.whd -no-super-tiny` produjo 2 073 708 B (`IWHD`, SHA-256 `2d4cb1629c8e6652d7c5fd830162a4015e1b51d3e0e8f630be7bcb9990dcfa80`). `picotool uf2 convert` y `python3 tests/check_game_uf2.py` verificaron con salida 0 el payload y que la región de datos `0x10100000..0x102fa500` con padding queda dentro de 4 MiB y separada del código. `HOST-TEST-PASS` para empaquetado.
+- Log de build `/tmp/pico-game-build-final.log`, mapa bajo `/tmp/pico-game-build-final/build/thumbydoom.elf.map` y log del conversor `/tmp/pico-thumby-conversion.log`. Arranque, imagen, latencia y estabilidad quedan `NOT-RUN-HW`. T-201 se ejecuta tras la aprobación física del patrón.
+
+## T-301 — Build y tramas del mando UART, F3.2
+
+- 2026-11-20. Base `bf82a2b`, cambios locales en `feature/F3.2-uart-controller`, target Pico 2 W con Pico SDK 2.3.1. Sin placas conectadas durante las pruebas locales.
+- `cmake --build build-controller --parallel 8` y `bash scripts/build-doom-st7735.sh build-game/thumby build-game/controller-release` finalizaron con salida 0. `picotool info -a` identificó ambas imágenes como `pico2_w` y RP2350 ARM Secure. Mando 15 360 B, juego 556 544 B. `BUILD-PASS`. Logs en `/tmp/pico-controller-build.log` y `build-game/controller-release.log`.
+- `cc -std=c11 -Wall -Wextra -Werror tests/controller_link_test.c -o /tmp/pico-controller-link-test && /tmp/pico-controller-link-test` salió 0. Cubre CRC conocido, límites de eje, corrupción, datos con el byte de sincronía y recuperación tras perder un byte. `tests/check_game_uf2.py` confirmó juego en `0x10000000..0x10043e00` y datos en `0x10100000..0x102fa500` con contenido WHD íntegro. `HOST-TEST-PASS`.
+- `NOT-RUN-HW` para el mando. Esperado, iniciar partida desde el menú, comprobar botones y giro y verificar liberación al perder enlace. Falta medir latencia física.
+
+### Reportes del operador recuperados durante la revisión
+
+- TFT de A: patrón visible reportado para firmware `bf82a2b`. Arranque de DOOM en A reportado después de cargar firmware y datos por BOOTSEL. Fuentes: [F1.1](../tasks/F1.1.md) y [F2.1](../tasks/F2.1.md).
+- Mando B por UART: respuesta reportada tras cablear B GP0 → A GP1 y GND. Fuente: [F3.2](../tasks/F3.2.md), checkpoint `2b38984`. Conservar los reportes como evidencia preliminar. Quedan por registrar fotos o video, identificación individual, acción por acción y mediciones para `PASS-HW`.
+
+## T-401 — Telemetría de nivel y score, F4.1
+
+- 2026-11-27, base `2b38984`, rama `feature/F4.1-server-uart`, Pico 2 W como target, sin conexión física, Pico SDK 2.3.1.
+- `cmake -S firmware/server -B build-server -DPICO_SDK_PATH=$HOME/pico/pico-sdk -Dpicotool_DIR="$PWD/build-display/_deps/picotool" -DCMAKE_BUILD_TYPE=MinSizeRel` y `cmake --build build-server --parallel 8` salieron 0. Log `/tmp/pico-server-build.log`. UF2 48 128 B.
+- `PICO_SDK_PATH=$HOME/pico/pico-sdk CMAKE_PREFIX_PATH="$PWD/build-display/_deps/picotool" bash scripts/build-doom-st7735.sh build-game/thumby build-game/telemetry-release` salió 0. Log `build-game/telemetry-release.log`. UF2 557 568 B. El primer intento de SDK requirió apuntar al picotool local para evitar un fetch. `BUILD-PASS`.
+- `cc -std=c11 -Wall -Wextra -Werror tests/telemetry_link_test.c -o /tmp/pico-telemetry-link-test && /tmp/pico-telemetry-link-test` salió 0 con los casos descritos en [F4.1](../tasks/F4.1.md). `HOST-TEST-PASS`.
+- `NOT-RUN-HW`. Probar recepción con una partida real, comparar datos con el HUD y verificar timeout y recuperación al desconectar y volver a conectar la señal.
+
+## T-402 — Dashboard local, F4.2
+
+- 2026-11-27, base `18bb9de`, rama `feature/F4.2-server-dashboard`, target Pico 2 W, SDK 2.3.1, sin placa ni conexión física.
+- `cmake -S firmware/server -B build-server-dashboard` y `cmake --build build-server-dashboard --parallel 8`, con SDK y picotool locales según T-401, salieron 0. También salió 0 el build `build-server-wifi-check` con `-DDOOM_WIFI_CONFIG` apuntando a un header temporal con datos ficticios. UF2 de 48 128 B sin configuración y 610 816 B con Wi-Fi. Logs `/tmp/pico-dashboard-build.log` y `/tmp/pico-dashboard-wifi-build.log`. `BUILD-PASS`.
+- `node --check /tmp/pico-dashboard-check.js` sobre el JavaScript extraído y ejecución en Node con respuestas y DOM simulados verificaron actualización de métricas, score negativo y transiciones de espera, pérdida UART y fallo HTTP. Salida `Dashboard states passed`. `HOST-TEST-PASS`.
+- `NOT-RUN-HW`. Comprobar URL anunciada por CDC, apertura de `/` y `/api/status` desde celular, coincidencia con estado real y recuperación tras desconexión de UART, según [guía](../../firmware/server/README.md#dashboard-wi-fi-local).
