@@ -27,3 +27,7 @@
 ## 2026-11-27 — Checkpoint del mando y preparación de Pico C
 
 Se conservaron los reportes del operador sobre TFT, arranque y mando. Se implementaron la telemetría del motor, el score local y el dashboard de C. Las ramas se separaron por tarea desde el checkpoint del mando. Los resultados verificables y las pruebas físicas aún pendientes se registran en [T-401 y T-402](tests/RESULTS.md#t-401--telemetría-de-nivel-y-score-f41).
+
+## 2026-12-04 — Visualizador de inputs (F5.3)
+
+Telemetría v2 con banderas, botones, máscara retenida, giro y dos campos reservados para FPS. GAME publica el estado del mando que ya valida y reutiliza su timeout. SERVER acepta v1 y v2, retiene botones 1500 ms y sirve un componente separado en `/input-overlay.js`. Builds de GAME y SERVER y pruebas host en [T-403](tests/RESULTS.md#t-403--visualizador-de-inputs-y-telemetría-v2-f53). Falta la prueba en placa.
