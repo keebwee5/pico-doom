@@ -50,7 +50,7 @@ La puntuación académica es un indicador en vivo por nivel. Puede ser negativa.
 
 ## HTTP local del servidor
 
-SERVER sirve `/`, `/input-overlay.js` y `/api/status` por HTTP local. El JSON siempre incluye `connected` y `active`. Con partida activa incluye `episode`, `map`, `health`, `armor`, `kills`, `items`, `secrets`, `seconds`, `score` y `sequence`.
+SERVER sirve `/`, `/input-overlay.js` y `/api/status` por HTTP local. El JSON siempre incluye `connected` y `active`. Con partida activa incluye `episode`, `map`, `health`, `armor`, `kills`, `items`, `secrets`, `seconds`, `score` y `sequence`. El navegador solicita una actualización un segundo después de terminar cada consulta y sustituye por un guion los valores de partida al volver al menú o perder la conexión. C mantiene el diagnóstico por USB CDC si Wi-Fi está desconfigurado o se cae. La red y la compilación se configuran en el [runbook de SERVER](../firmware/server/README.md#dashboard-wi-fi-local).
 
 Con el enlace UART activo y una trama v2, el JSON incluye además los campos del mando, también fuera de partida (menú, demo):
 
@@ -63,4 +63,4 @@ Con el enlace UART activo y una trama v2, el JSON incluye además los campos del
 
 Con el mando desconectado, `buttons`, `buttons_recent` y `turn` valen 0. Sin enlace UART o con GAME v1, los cuatro campos se omiten. Así el navegador distingue mando desconectado (`controller_connected:false`), GAME sin señal (`connected:false`) y fallo HTTP (la consulta falla).
 
-La retención de 1500 ms vive en SERVER (`firmware/server/input_hold.h`) y depende del tiempo, no del cliente, así que varios navegadores ven lo mismo. El modelo `tests/input_tap_visibility_sim.py` estima que sin retención un toque de 100 ms se ve en ≈10 % de los casos con la cadencia de 250 ms por UART y 1 s de consulta, y con retención de 1500 ms en todos los casos simulados. Es una estimación de host, no una medición física. El navegador solicita una actualización por segundo y oculta los valores cuando la partida o el enlace se pierden. C mantiene el diagnóstico por USB CDC si Wi-Fi está desconfigurado o se cae. La red y la compilación se configuran en el [runbook de SERVER](../firmware/server/README.md#dashboard-wi-fi-local).
+La retención de 1500 ms vive en SERVER (`firmware/server/input_hold.h`) y depende del tiempo, no del cliente, así que varios navegadores ven lo mismo. El modelo `tests/input_tap_visibility_sim.py` estima que sin retención un toque de 100 ms se ve en ≈10 % de los casos con la cadencia de 250 ms por UART y 1 s de consulta, y con retención de 1500 ms en todos los casos simulados. Es una estimación de host, no una medición física.
