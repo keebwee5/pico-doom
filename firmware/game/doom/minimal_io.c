@@ -16,6 +16,7 @@
 #include <stddef.h>
 
 _Static_assert(CONTROLLER_BAUD == TELEMETRY_BAUD, "UART0 requires a common baud rate");
+_Static_assert(TELEMETRY_SIZE <= 32, "A telemetry frame must fit in the PL011 TX FIFO");
 
 static void init_game_uart(void)
 {
@@ -28,6 +29,32 @@ static void init_game_uart(void)
     gpio_set_function(TELEMETRY_TX_GPIO, GPIO_FUNC_UART);
     key_nextweapon = ']';
     initialized = true;
+}
+
+/*
+ * Controller state as GAME validated it, kept for the telemetry snapshot.
+ * Written by I_GetEvent and read by PicoDoom_SendTelemetry, both on the engine
+ * loop, so no locking is needed.
+ */
+static struct {
+    uint32_t last_frame;
+    bool connected;
+    uint8_t buttons;
+    uint8_t latched;
+    int turn;
+} controller_view;
+
+static void fill_controller_snapshot(telemetry_state_t *state, uint32_t now)
+{
+    bool online = controller_view.connected &&
+                  now - controller_view.last_frame < CONTROLLER_TIMEOUT_MS;
+    state->controller_connected = online;
+    if (online) {
+        state->buttons = controller_view.buttons;
+        state->buttons_latched = (uint8_t)(controller_view.latched | controller_view.buttons);
+        state->turn = telemetry_clamp_turn(controller_view.turn);
+    }
+    controller_view.latched = 0;
 }
 
 static uint16_t counter_for_wire(int value)
@@ -46,11 +73,16 @@ void PicoDoom_SendTelemetry(void)
         return;
 
     init_game_uart();
-    // An idle PL011 has room for the whole 18-byte frame in its 32-byte FIFO.
+    // An idle PL011 has room for the whole frame in its 32-byte FIFO.
     if (uart_get_hw(uart0)->fr & UART_UARTFR_BUSY_BITS)
         return;
 
-    telemetry_state_t state = { .sequence = sequence++ };
+    telemetry_state_t state = {
+        .sequence = sequence++,
+        .fps_x10 = TELEMETRY_METRIC_UNAVAILABLE,
+        .frame_ms_x10 = TELEMETRY_METRIC_UNAVAILABLE
+    };
+    fill_controller_snapshot(&state, now);
     if (gamestate == GS_LEVEL && !demoplayback && usergame) {
         const player_t *player = &players[consoleplayer];
         state.episode = gameepisode;
@@ -112,6 +144,7 @@ void I_GetEvent(void)
         input = (controller_state_t){0};
         parser = (controller_parser_t){0};
         connected = false;
+        controller_view.latched = 0;
     }
 
     // Bound each poll to the hardware FIFO capacity.
@@ -124,8 +157,14 @@ void I_GetEvent(void)
         if (controller_parse(&parser, (uint8_t)word, &input)) {
             last_frame = now;
             connected = true;
+            // Keep presses shorter than a telemetry period visible to the overlay.
+            controller_view.latched |= input.buttons;
         }
     }
+    controller_view.last_frame = last_frame;
+    controller_view.connected = connected;
+    controller_view.buttons = connected ? input.buttons : 0;
+    controller_view.turn = connected ? input.turn : 0;
 
     uint8_t changed = previous_buttons ^ input.buttons;
     for (unsigned i = 0; i < BUTTON_COUNT; ++i) {

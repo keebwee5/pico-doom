@@ -1,4 +1,5 @@
 #include "dashboard.h"
+#include "input_hold.h"
 
 #include "hardware/uart.h"
 #include "pico/stdlib.h"
@@ -10,6 +11,7 @@ int main(void)
 {
     telemetry_parser_t parser = {0};
     telemetry_state_t state = {0};
+    input_hold_t input_hold = {0};
     bool connected = false;
     uint32_t last_frame = 0;
 
@@ -25,6 +27,7 @@ int main(void)
         if (connected && now - last_frame >= TELEMETRY_TIMEOUT_MS) {
             connected = false;
             parser = (telemetry_parser_t){0};
+            input_hold_reset(&input_hold);
             puts("GAME offline");
         }
         for (unsigned i = 0; i < 32 && uart_is_readable(uart0); ++i) {
@@ -39,6 +42,14 @@ int main(void)
                 puts("GAME online");
             connected = true;
             last_frame = now;
+            input_hold_update(&input_hold, &state, now);
+            if (state.version >= TELEMETRY_VERSION) {
+                if (state.controller_connected)
+                    printf("seq=%u pad=on buttons=0x%02x latched=0x%02x turn=%d\n",
+                           state.sequence, state.buttons, state.buttons_latched, state.turn);
+                else
+                    printf("seq=%u pad=off\n", state.sequence);
+            }
             if (state.map == 0) {
                 printf("seq=%u waiting for a player level\n", state.sequence);
             } else {
@@ -48,7 +59,8 @@ int main(void)
                        telemetry_score(&state));
             }
         }
-        dashboard_poll(&state, connected, now);
+        dashboard_poll(&state, connected,
+                       connected ? input_hold_recent(&input_hold, now) : 0, now);
         sleep_ms(1);
     }
 }

@@ -41,5 +41,62 @@ int main(void)
     telemetry_encode(frame, &(telemetry_state_t){0});
     assert(feed(&parser, frame, sizeof(frame), &received));
     assert(received.sequence == 0 && received.map == 0 && telemetry_score(&received) == 0);
+    assert(received.version == TELEMETRY_VERSION && !received.controller_connected);
+
+    // Version 2 controller fields: both turn extremes and the press latch.
+    const telemetry_state_t pad = {
+        .sequence = 7, .controller_connected = true, .buttons = 0x11,
+        .buttons_latched = 0x80, .turn = -100,
+        .fps_x10 = TELEMETRY_METRIC_UNAVAILABLE, .frame_ms_x10 = TELEMETRY_METRIC_UNAVAILABLE
+    };
+    telemetry_encode(frame, &pad);
+    assert(frame[17] == TELEMETRY_FLAG_CONTROLLER && frame[20] == 28);
+    assert(feed(&parser, frame, sizeof(frame), &received));
+    assert(received.controller_connected && received.buttons == 0x11);
+    assert(received.buttons_latched == 0x91 && received.turn == -100);
+    assert(received.fps_x10 == TELEMETRY_METRIC_UNAVAILABLE);
+    telemetry_encode(frame, &(telemetry_state_t){ .controller_connected = true, .turn = 120 });
+    assert(feed(&parser, frame, sizeof(frame), &received) && received.turn == 100);
+
+    // An offline controller never carries buttons or turn, whatever the caller left set.
+    telemetry_encode(frame, &(telemetry_state_t){ .buttons = 0xff, .buttons_latched = 0xff,
+                                                  .turn = 50 });
+    assert(frame[18] == 0 && frame[19] == 0 && frame[20] == TELEMETRY_INPUT_BIAS);
+    assert(feed(&parser, frame, sizeof(frame), &received));
+    assert(!received.controller_connected && received.buttons == 0 && received.turn == 0);
+
+    // A corrupted controller byte is rejected and the next frame still parses.
+    telemetry_encode(frame, &pad);
+    frame[18] ^= 0x04;
+    assert(!feed(&parser, frame, sizeof(frame), &received));
+    frame[18] ^= 0x04;
+    assert(feed(&parser, frame, sizeof(frame), &received));
+
+    // Version 1 frames from older GAME firmware are still accepted, without input data.
+    uint8_t v1[TELEMETRY_SIZE_V1] = { TELEMETRY_SYNC, TELEMETRY_VERSION_V1, 3, 1, 1 };
+    v1[5] = 100;
+    v1[TELEMETRY_SIZE_V1 - 1] = telemetry_crc_n(v1, TELEMETRY_SIZE_V1);
+    assert(feed(&parser, v1, sizeof(v1), &received));
+    assert(received.version == TELEMETRY_VERSION_V1 && received.health == 100);
+    assert(received.sequence == 3 && !received.controller_connected);
+    assert(received.fps_x10 == TELEMETRY_METRIC_UNAVAILABLE);
+
+    // Back-to-back v1 and v2 frames, with garbage before and between them.
+    uint8_t stream[3 + TELEMETRY_SIZE_V1 + 2 + TELEMETRY_SIZE];
+    unsigned n = 0;
+    stream[n++] = TELEMETRY_SYNC;
+    stream[n++] = 0x02;
+    stream[n++] = 0x55;
+    memcpy(stream + n, v1, sizeof(v1));
+    n += sizeof(v1);
+    stream[n++] = TELEMETRY_SYNC;
+    stream[n++] = TELEMETRY_SYNC;
+    telemetry_encode(stream + n, &pad);
+    n += TELEMETRY_SIZE;
+    parser = (telemetry_parser_t){0};
+    unsigned frames = 0;
+    for (unsigned i = 0; i < n; ++i)
+        frames += telemetry_parse(&parser, stream[i], &received);
+    assert(frames == 2 && received.version == TELEMETRY_VERSION && received.buttons == 0x11);
     return 0;
 }
