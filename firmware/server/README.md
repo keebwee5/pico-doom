@@ -37,3 +37,9 @@ C se conecta a una red Wi-Fi de 2.4 GHz existente con DHCP. Usa una red local qu
 4. Inicia una partida. Comprueba que el mapa, la vida, los contadores y el score se actualizan. Para inspeccionar la respuesta JSON, abre `http://<IP>/api/status`. Retira y vuelve a colocar la señal UART para ver el cambio de estado del enlace.
 
 Si solo aparecen líneas `seq=...`, busca una línea `Wi-Fi:` en el mismo puerto. El firmware informa el estado al cambiar y lo repite cada 10 s. `network not found` indica que C no encontró la red de 2.4 GHz configurada, `authentication failed` indica rechazo al autenticarse, y `waiting for DHCP` indica que el punto de acceso aún no le asigna IP. `disabled (no Wi-Fi configuration)` identifica el build sin credenciales. Los mensajes no incluyen SSID ni contraseña.
+
+### Vista e integración
+
+El HTML, CSS y JavaScript se compilan en `page[]` de [dashboard.c](dashboard.c) y se sirven juntos desde `/`. El mapa identifica el nivel como `E1M1`, el tiempo se muestra en minutos y segundos, y los valores indisponibles aparecen como `—`. El panel de rendimiento acepta los campos opcionales `fps` y `frame_ms` si llegan como números. El contenedor `#controller-panel` queda oculto hasta que se monte el visualizador del mando.
+
+En celular y laptop, abre la URL anunciada por CDC. Comprueba la espera en el menú, inicia una partida y después desconecta solo la señal UART de GAME para ver el aviso y el borrado de lecturas. Restablece UART y, con la página abierta, corta temporalmente el acceso a la Pico C para comprobar el aviso HTTP y la recuperación automática.
