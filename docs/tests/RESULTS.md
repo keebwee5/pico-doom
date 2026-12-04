@@ -151,3 +151,9 @@ Para cada ejecución agregar subsección con conexión, comando, logs y ubicaci�
 
   `__flash_binary_end` de GAME quedó en `0x1004480c`, antes de los datos en `0x10100000`. SERVER compiló sin warnings. Los 8 warnings de GAME son los mismos de la base y vienen del upstream.
 - `NOT-RUN-HW`. Falta comparar el FPS reportado con un conteo físico, como video con cronómetro o analizador en CS de la TFT. También falta verificar `fps: null` al retirar A → C, la recuperación al reconectar y que A siga jugando sin C.
+
+## Red directa para la demo
+
+- `BUILD-PASS`. En el árbol integrado con el joystick, SERVER compiló en modo AP (`-DDOOM_WIFI_AP=ON`, header local con clave de demo) y en modo cliente (`-DDOOM_WIFI_AP=OFF`, header ficticio). El ELF de AP contiene el arranque del punto de acceso, el servidor DHCP y las rutas HTTP. Véase [la guía de SERVER](../../firmware/server/README.md#red-directa-para-la-demo) para reproducir el build.
+- `HOST-TEST-PASS`. Pasaron los tests C de eje, UART del mando, retención, telemetría, medidor de cuadros y JSON con `cc -std=c11 -Wall -Wextra -Werror`, y `node tests/input_overlay_test.js`.
+- `NOT-RUN-HW`. Confirmar asociación WPA2, asignación DHCP, apertura de `http://192.168.4.1/` y telemetría en vivo con las tres placas.

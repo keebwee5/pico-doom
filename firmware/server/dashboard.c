@@ -22,9 +22,20 @@
 #define DOOM_WIFI_PASSWORD ""
 #endif
 
+#ifdef DOOM_WIFI_AP
+#include "dhcp/dhcpserver.h"
+
+_Static_assert(sizeof(DOOM_WIFI_SSID) >= 2 && sizeof(DOOM_WIFI_SSID) <= 33,
+               "AP SSID must be 1 to 32 bytes");
+_Static_assert(sizeof(DOOM_WIFI_PASSWORD) >= 9 && sizeof(DOOM_WIFI_PASSWORD) <= 64,
+               "AP WPA2 password must be 8 to 63 bytes");
+static dhcp_server_t ap_dhcp;
+#else
+static uint32_t next_attempt;
+#endif
+
 static bool wifi_ready;
 static const char *wifi_unavailable;
-static uint32_t next_attempt;
 static const telemetry_state_t *latest;
 static bool uart_connected;
 static uint8_t latest_buttons_recent;
@@ -276,12 +287,33 @@ void dashboard_init(void)
         wifi_unavailable = "radio initialization failed";
         return;
     }
+#ifdef DOOM_WIFI_AP
+    cyw43_arch_enable_ap_mode(DOOM_WIFI_SSID, DOOM_WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK);
+    struct netif *ap = &cyw43_state.netif[CYW43_ITF_AP];
+    ip_addr_t address = *netif_ip_addr4(ap);
+    ip_addr_t mask = *netif_ip_netmask4(ap);
+    if (!netif_is_up(ap) || ip4_addr_isany_val(address)) {
+        cyw43_arch_deinit();
+        wifi_unavailable = "access point initialization failed";
+        return;
+    }
+    dhcp_server_init(&ap_dhcp, ap, &address, &mask);
+    if (!ap_dhcp.udp) {
+        cyw43_arch_deinit();
+        wifi_unavailable = "access point DHCP initialization failed";
+        return;
+    }
+    printf("Wi-Fi AP: %s\n", DOOM_WIFI_SSID);
+    printf("Dashboard: http://%s/\n", ip4addr_ntoa(netif_ip4_addr(ap)));
+#else
     cyw43_arch_enable_sta_mode();
-    httpd_init();
     next_attempt = to_ms_since_boot(get_absolute_time());
+#endif
+    httpd_init();
     wifi_ready = true;
 }
 
+#ifndef DOOM_WIFI_AP
 static const char *wifi_status_message(int status)
 {
     switch (status) {
@@ -294,12 +326,15 @@ static const char *wifi_status_message(int status)
         default: return "unknown link status";
     }
 }
+#endif
 
 void dashboard_poll(const telemetry_state_t *state, bool connected, uint8_t buttons_recent,
                     uint32_t now)
 {
-    static int previous_status = INT_MIN;
     static uint32_t last_report;
+#ifndef DOOM_WIFI_AP
+    static int previous_status = INT_MIN;
+#endif
 
     if (!wifi_ready) {
         if (now - last_report >= 10000) {
@@ -314,6 +349,13 @@ void dashboard_poll(const telemetry_state_t *state, bool connected, uint8_t butt
     latest_buttons_recent = connected ? buttons_recent : 0;
     cyw43_arch_poll();
 
+#ifdef DOOM_WIFI_AP
+    if (now - last_report >= 10000) {
+        const struct netif *ap = &cyw43_state.netif[CYW43_ITF_AP];
+        printf("Dashboard: http://%s/\n", ip4addr_ntoa(netif_ip4_addr(ap)));
+        last_report = now;
+    }
+#else
     int status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
     if (status != previous_status || now - last_report >= 10000) {
         if (status == CYW43_LINK_UP) {
@@ -333,4 +375,5 @@ void dashboard_poll(const telemetry_state_t *state, bool connected, uint8_t butt
         next_attempt = now + 20000;
     }
     previous_status = status;
+#endif
 }

@@ -47,6 +47,24 @@ El HTML, CSS y JavaScript se compilan en `page[]` de [dashboard.c](dashboard.c) 
 
 En celular y laptop, abre la URL anunciada por CDC. Comprueba la espera en el menú, inicia una partida y después desconecta solo la señal UART de GAME para ver el aviso y el borrado de lecturas. Restablece UART y, con la página abierta, corta temporalmente el acceso a la Pico C para comprobar el aviso HTTP y la recuperación automática.
 
+### Red directa para la demo
+
+Usa este modo si la red disponible requiere una cuenta institucional o impide la comunicación entre clientes. La Pico C crea una red propia de 2.4 GHz con WPA2 Personal. El teléfono o la laptop recibe una dirección por DHCP y accede al dashboard en `http://192.168.4.1/`. La red es local y el dispositivo puede indicar que está sin Internet.
+
+1. Crea un header local para la demo con `DOOM_WIFI_SSID` y `DOOM_WIFI_PASSWORD` como en la sección anterior. Usa un nombre propio y una contraseña de 8 a 63 caracteres ASCII.
+2. Compila en un directorio separado y carga el UF2 solo en la Pico C.
+
+   ```bash
+   cmake -S firmware/server -B build-server-ap \
+     -DPICO_SDK_PATH=/ruta/pico-sdk \
+     -DDOOM_WIFI_AP=ON -DDOOM_WIFI_CONFIG=/ruta/pico-demo-wifi.h
+   cmake --build build-server-ap --parallel 8
+   ```
+
+3. Únete a la red de la Pico C y abre la URL que anuncia por USB CDC. Comprueba que el cliente recibe una IP `192.168.4.x`. Con GAME enlazado por UART, inicia una partida y verifica mapa, FPS y mando.
+
+El modo cliente sigue disponible con `DOOM_WIFI_AP=OFF` (valor predeterminado). El servidor DHCP del AP deriva del [ejemplo de Raspberry Pi](https://github.com/raspberrypi/pico-examples/tree/0d62f75bafc2c8120d3276c3343d1a9195e909e9/pico_w/wifi/access_point/dhcpserver), con su licencia MIT en los archivos fuente.
+
 ## Visualizador de inputs
 
 El dashboard muestra W, A, S, D, Disparo, Usar, Arma y Menú, y una barra con el giro horizontal centrado. Un botón pulsado se pinta en naranja. Un botón soltado que se vio en los últimos 1500 ms se pinta atenuado, para que los toques breves no se pierdan entre consultas. El estado del componente indica `Mando conectado`, `Mando desconectado`, `GAME sin señal UART`, `GAME no envía datos del mando` (GAME con trama v1) o `Sin conexión con la Pico C`. En todos los casos de pérdida se apagan los botones y el giro vuelve al centro. Campos y retención en [06_PROTOCOL](../../docs/06_PROTOCOL.md#http-local-del-servidor).
