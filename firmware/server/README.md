@@ -41,11 +41,17 @@ Con GAME v2, cada snapshot añade una línea `seq=N pad=on buttons=0x.. latched=
 
 Si solo aparecen líneas `seq=...`, busca una línea `Wi-Fi:` en el mismo puerto. El firmware informa el estado al cambiar y lo repite cada 10 s. `network not found` indica que C no encontró la red de 2.4 GHz configurada, `authentication failed` indica rechazo al autenticarse, y `waiting for DHCP` indica que el punto de acceso aún no le asigna IP. `disabled (no Wi-Fi configuration)` identifica el build sin credenciales. Los mensajes no incluyen SSID ni contraseña.
 
+### Vista e integración
+
+El HTML, CSS y JavaScript se compilan en `page[]` de [dashboard.c](dashboard.c) y se sirven juntos desde `/`. El mapa identifica el nivel como `E1M1`, el tiempo se muestra en minutos y segundos, y los valores indisponibles aparecen como `—`. El panel de rendimiento acepta los campos opcionales `fps` y `frame_ms` si llegan como números. El contenedor `#controller-panel` queda oculto hasta que `/api/status` trae el primer `controller_connected`; desde entonces muestra el [visualizador del mando](#visualizador-de-inputs) y sus estados de pérdida.
+
+En celular y laptop, abre la URL anunciada por CDC. Comprueba la espera en el menú, inicia una partida y después desconecta solo la señal UART de GAME para ver el aviso y el borrado de lecturas. Restablece UART y, con la página abierta, corta temporalmente el acceso a la Pico C para comprobar el aviso HTTP y la recuperación automática.
+
 ## Visualizador de inputs
 
 El dashboard muestra W, A, S, D, Disparo, Usar, Arma y Menú, y una barra con el giro horizontal centrado. Un botón pulsado se pinta en naranja. Un botón soltado que se vio en los últimos 1500 ms se pinta atenuado, para que los toques breves no se pierdan entre consultas. El estado del componente indica `Mando conectado`, `Mando desconectado`, `GAME sin señal UART`, `GAME no envía datos del mando` (GAME con trama v1) o `Sin conexión con la Pico C`. En todos los casos de pérdida se apagan los botones y el giro vuelve al centro. Campos y retención en [06_PROTOCOL](../../docs/06_PROTOCOL.md#http-local-del-servidor).
 
-**Archivos.** La lógica visual está en `web/input-overlay.js`, que expone `PicoInputOverlay.mount(elemento)` con `update(estado)` y `clear(motivo)`. Inyecta sus propios estilos con prefijo `.pio` y variables `--pio-*` para que la página principal pueda cambiar los colores. La página solo crea `<section id='input-overlay'>`, carga `/input-overlay.js` y llama a `update` o `clear('http')` en cada consulta. Si el script no carga, la página sigue funcionando sin el visualizador.
+**Archivos.** La lógica visual está en `web/input-overlay.js`, que expone `PicoInputOverlay.mount(elemento)` con `update(estado)` y `clear(motivo)`. Inyecta sus propios estilos con prefijo `.pio` y variables `--pio-*` para que la página principal pueda cambiar los colores. La página monta el componente en `#controller-panel`, carga `/input-overlay.js` y llama a `update` o `clear('http')` en cada consulta. Los colores del panel toman las variables del tema (`--panel`, `--accent`, `--ink`, `--muted`) mediante `--pio-*`. Si el script no carga, la página sigue funcionando sin el visualizador.
 
 **Incrustación en el firmware.** `CMakeLists.txt` lee `web/input-overlay.js` al configurar, le antepone la cabecera HTTP y genera `input_overlay_js.h` en el directorio de compilación como arreglo de bytes. `dashboard.c` lo sirve en `/input-overlay.js` desde flash, sin copias en RAM. Al editar el `.js`, CMake se reconfigura solo en el siguiente `cmake --build`. No hay dependencias de Internet.
 

@@ -34,9 +34,9 @@ Telemetría v2 con banderas, botones, máscara retenida, giro y dos campos reser
 
 ## 2026-12-04 — FPS de presentación (F4.3)
 
-- **Fase / commit:** F4.3, rama `feature/fps-metricas` rebasada sobre `feature/controller-input-overlay` (`830747e`).
+- **Fase / commit:** F4.3, rama `feature/fps-metricas` apilada sobre `feature/controller-input-overlay` (`14ba77c`).
 - **Objetivo:** medir los cuadros que GAME entrega a la TFT y publicarlos en `/api/status` sin romper las métricas de partida ni el contrato del mando.
-- **Cambios:** medidor en `doom_lcd_present()`, que llena los bytes 21–24 de la trama v2 de 26 bytes acordada en F5.3 (`0xFFFF` = no disponible). `fps` y `frame_ms` en el JSON con `null` si no hay medición, borrado del snapshot al vencer el enlace y casillas FPS y Cuadro en la página.
+- **Cambios:** medidor en `doom_lcd_present()`, que llena los bytes 21–24 de la trama v2 de 26 bytes acordada en F5.3 (`0xFFFF` = no disponible). `fps` y `frame_ms` en el JSON con `null` si no hay medición, y borrado del snapshot al vencer el enlace. La página del rediseño ya muestra FPS y Cuadro.
 - **Resultado OBSERVADO:** builds de GAME y SERVER con salida 0, pruebas host y de la página aprobadas. Detalle en [T-404](tests/RESULTS.md#t-404--fps-y-métricas-en-el-servidor-f43).
 - **Nivel de evidencia:** `BUILD-PASS`, `HOST-TEST-PASS`, `NOT-RUN-HW`.
 - **Decisión:** [ADR 0006](adr/0006-telemetry-v2-metrics.md).

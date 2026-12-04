@@ -91,6 +91,12 @@ Para cada ejecución agregar subsección con conexión, comando, logs y ubicaci�
 - `node --check /tmp/pico-dashboard-check.js` sobre el JavaScript extraído y ejecución en Node con respuestas y DOM simulados verificaron actualización de métricas, score negativo y transiciones de espera, pérdida UART y fallo HTTP. Salida `Dashboard states passed`. `HOST-TEST-PASS`.
 - `NOT-RUN-HW`. Comprobar URL anunciada por CDC, apertura de `/` y `/api/status` desde celular, coincidencia con estado real y recuperación tras desconexión de UART, según [guía](../../firmware/server/README.md#dashboard-wi-fi-local).
 
+### Rediseño responsivo
+
+- `BUILD-PASS` en la rama `feature/dashboard-redesign`. Ejecutar `cmake --build build-server --parallel 8` para el build sin Wi-Fi configurado. Para medir el dashboard incluido, configurar `build-server-dashboard` con `-DDOOM_WIFI_CONFIG` apuntando a un header con SSID ficticio y comparar la rama con su base `f0757d4` usando el mismo SDK y configuración. Medido con `arm-none-eabi-size build-server-dashboard/doom_server.elf` y `stat -c %s build-server-dashboard/doom_server.uf2`. La sección `text` pasó de 309 424 a 313 216 B (+3 792 B), `bss` quedó en 35 712 B y el UF2 pasó de 611 328 a 619 008 B (+7 680 B).
+- `HOST-TEST-PASS` en Chromium con la página extraída del ELF y servida por un HTTP local de prueba. A 320, 390 y 1280 px se comprobó la distribución sin desbordamiento horizontal. Simular una partida con puntuación negativa, campos opcionales de rendimiento presentes, ausentes y nulos, espera con `connected:true, active:false`, pérdida UART con `connected:false`, error HTTP 503, JSON con esquema inválido y una petición sin respuesta durante cuatro segundos. Verificar que las lecturas se limpian y que se recuperan con la siguiente respuesta válida. También pasó la prueba C de codec y score de T-401.
+- `NOT-RUN-HW`. Repetir la prueba de conexión y recuperación desde la URL anunciada por la Pico C.
+
 ## T-403 — Visualizador de inputs y telemetría v2, F5.3
 
 - 2026-12-04, base `f0757d4`, rama `feature/controller-input-overlay`, target Pico 2 W, Pico SDK 2.3.1, `arm-none-eabi-gcc` 13.2.1, CMake 3.28.3, Node 22. Sin placa ni conexión física.
@@ -102,24 +108,38 @@ Para cada ejecución agregar subsección con conexión, comando, logs y ubicaci�
 - `python3 tests/input_tap_visibility_sim.py` estimó la visibilidad de toques breves con la cadencia actual. Sin retención: 30 ms → 3,5 %, 100 ms → 9,9 %, 250 ms → 23,6 %. Con latch en GAME y retención de 1000 ms: 95,5–100 %. Con 1500 ms: 100 % en todos los casos simulados. Modelo, no medición.
 - `NOT-RUN-HW`. Seguir la [prueba en placa](../../firmware/server/README.md#visualizador-de-inputs) y registrar video del dashboard junto al mando y el log CDC de C.
 
+### Integración con el rediseño (merge de `main` `f6de300`)
+
+- 2026-12-04, merge de `origin/main` en `feature/controller-input-overlay` sin reescribir `830747e`. Conflictos resueltos en `dashboard.c` (página de la PR #3 conservada; overlay montado en `#controller-panel`), `06_PROTOCOL.md`, `RESULTS.md` y el README de SERVER, con el texto de ambos lados. `link.h` y la trama v2 sin cambios.
+- `cc -std=c11 -Wall -Wextra -Werror` sobre `tests/telemetry_link_test.c`, `tests/input_hold_test.c` y `tests/controller_link_test.c`: salida 0. `node tests/input_overlay_test.js`: `input overlay tests passed`. `HOST-TEST-PASS`.
+- SERVER sin Wi-Fi y con `-DDOOM_WIFI_CONFIG` (header ficticio): salida 0. Con Wi-Fi, `text` 336 980 B en `main` → 345 508 B tras el merge (+8 528 B), `bss` 35 752 B en ambos, UF2 666 624 B → 683 520 B. GAME con `scripts/build-doom-st7735.sh`: salida 0, sin cambios respecto a T-403. `BUILD-PASS`.
+- Página y script extraídos de `dashboard.c` y servidos por un HTTP local con respuestas simuladas, en Chrome headless a 320, 390 y 1280 px: espera sin datos del mando (panel oculto), espera con mando, partida con botones, retenidos y giro, mando desconectado, UART caída, HTTP 503 y recuperación. El panel se muestra con el primer `controller_connected` y en cada pérdida apaga botones y centra el giro. `fps`/`frame_ms` siguen leyéndose por la página. Sin desbordamiento horizontal ni errores de JavaScript. `HOST-TEST-PASS`.
+- `NOT-RUN-HW`.
+
 ## T-404 — FPS y métricas en el servidor, F4.3
 
-- 2026-12-04, rama `feature/fps-metricas` rebasada sobre `feature/controller-input-overlay` (`830747e`), sin publicar. Target Pico 2 W, Pico SDK 2.3.1 (`079c6f3`), ARM GCC 15.2 (`15_2_Rel1` del SDK), picotool 2.3.1 y ThumbyDOOM `22070a1`. Sin placa ni conexión física.
+- 2026-12-04, rama `feature/fps-metricas` apilada sobre `feature/controller-input-overlay`, con el merge de `main` de F5.3 (`14ba77c`). Target Pico 2 W, Pico SDK 2.3.1 (`079c6f3`), ARM GCC 15.2 (`15_2_Rel1` del SDK), picotool 2.3.1 y ThumbyDOOM `22070a1`. Sin placa ni conexión física.
 - Pruebas host, con `-std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all`. `telemetry_link_test`, `frame_meter_test`, `status_json_test`, `input_hold_test` y `controller_link_test` salieron 0.
   - `telemetry_link_test` suma a las pruebas de F5.3 los bytes 21–24 en little-endian, el ida y vuelta de valores medidos, `0xFFFE` frente a `0xFFFF` y el rechazo de un byte de métrica corrupto.
   - El medidor se probó con intervalos sintéticos de 50 ms (20.0 FPS), 58.8 ms (17.0 FPS, 58.8 ms), irregulares (4.0 FPS) y 30.3 ms (33.0 FPS). También caducidad exacta a 3 s, reinicio tras pausa, un cuadro lento (0.4 FPS), saturación en `0xFFFE` y tiempo mayor que 2³² µs.
   - `status_json_test` verifica número con un decimal, `null` sin medición, con trama v1 decodificada y con enlace vencido, peor caso de longitud y búfer insuficiente.
   - `HOST-TEST-PASS`.
 - La respuesta completa de `/api/status` en el peor caso, con cabecera, campos del mando y métricas, ocupa 378 B de los 512 que reserva `dashboard.c`.
-- `node tests/input_overlay_test.js` y `python3 tests/input_tap_visibility_sim.py` de F5.3 siguen pasando. El JavaScript de `page[]` se extrajo y se ejecutó en Node 24 con DOM, `fetch` y overlay simulados. Se verificaron FPS y tiempo de cuadro con valor, con `null` y sin el campo, que muestran «—»; score negativo; espera; UART caída; fallo HTTP; recuperación; y las llamadas `overlay.update` y `overlay.clear('http')`. Salida `Dashboard states passed`. `HOST-TEST-PASS`.
-- Builds con `PICO_SDK_PATH=$HOME/.pico-sdk/sdk/2.3.1`, `PICO_TOOLCHAIN_PATH=$HOME/.pico-sdk/toolchain/15_2_Rel1` y picotool local, todos con salida 0. Comparados con la base `830747e` y la misma herramienta. `BUILD-PASS`.
+- `node tests/input_overlay_test.js` de F5.3 sigue pasando. La página del rediseño se extrajo de `dashboard.c` y se sirvió con el `input-overlay.js` real y respuestas simuladas de `/api/status`. Chromium headless 1243 leyó el DOM tras 3 s en cada caso:
+  - partida con 17.3 FPS: `fps` 17.3, `frame_ms` 57.8 y score 630;
+  - `fps: null` y campos ausentes: «—» en ambas casillas, sin afectar el score;
+  - espera: 20.5 / 48.8 FPS y «Esperando una partida»;
+  - UART caída y HTTP 500: «—», panel del mando oculto y su mensaje de estado.
 
-  | Firmware | Base `830747e` | Esta rama |
+  `HOST-TEST-PASS`.
+- Builds con `PICO_SDK_PATH=$HOME/.pico-sdk/sdk/2.3.1`, `PICO_TOOLCHAIN_PATH=$HOME/.pico-sdk/toolchain/15_2_Rel1` y picotool local, todos con salida 0. Comparados con la base `14ba77c` y la misma herramienta. `BUILD-PASS`.
+
+  | Firmware | Base `14ba77c` | Esta rama |
   | --- | --- | --- |
   | GAME, `build-doom-st7735.sh` (bin / UF2) | 280 300 / 561 152 B | 280 588 / 562 176 B |
   | GAME `.bss` | 452 320 B | 452 352 B |
   | SERVER sin Wi-Fi (bin) | 24 472 B | 24 664 B |
-  | SERVER con Wi-Fi ficticio (bin) | 313 892 B | 314 508 B |
+  | SERVER con Wi-Fi ficticio (bin) | 317 916 B | 318 476 B |
 
   `__flash_binary_end` de GAME quedó en `0x1004480c`, antes de los datos en `0x10100000`. SERVER compiló sin warnings. Los 8 warnings de GAME son los mismos de la base y vienen del upstream.
 - `NOT-RUN-HW`. Falta comparar el FPS reportado con un conteo físico, como video con cronómetro o analizador en CS de la TFT. También falta verificar `fps: null` al retirar A → C, la recuperación al reconectar y que A siga jugando sin C.
