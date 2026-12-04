@@ -98,5 +98,24 @@ int main(void)
     for (unsigned i = 0; i < n; ++i)
         frames += telemetry_parse(&parser, stream[i], &received);
     assert(frames == 2 && received.version == TELEMETRY_VERSION && received.buttons == 0x11);
+
+    // Presentation metrics: little-endian tenths in bytes 21-24, independent of the pad.
+    const telemetry_state_t metrics = {
+        .map = 1, .kills = 4, .fps_x10 = 173, .frame_ms_x10 = 578,
+        .controller_connected = true, .buttons = 0x01
+    };
+    telemetry_encode(frame, &metrics);
+    assert(frame[21] == 173 && frame[22] == 0 && frame[23] == 0x42 && frame[24] == 0x02);
+    assert(feed(&parser, frame, sizeof(frame), &received));
+    assert(received.fps_x10 == 173 && received.frame_ms_x10 == 578);
+    assert(received.kills == 4 && received.buttons == 0x01);
+    // Largest measured value and the unavailable marker stay distinct on the wire.
+    telemetry_encode(frame, &(telemetry_state_t){ .fps_x10 = 0xfffe,
+                                                  .frame_ms_x10 = TELEMETRY_METRIC_UNAVAILABLE });
+    assert(feed(&parser, frame, sizeof(frame), &received));
+    assert(received.fps_x10 == 0xfffe && received.frame_ms_x10 == TELEMETRY_METRIC_UNAVAILABLE);
+    // A corrupted metric byte is rejected like any other payload byte.
+    frame[22] ^= 0x10;
+    assert(!feed(&parser, frame, sizeof(frame), &received));
     return 0;
 }

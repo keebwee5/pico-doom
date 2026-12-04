@@ -10,6 +10,7 @@ cmake --build build-server --parallel 8
 1. En BOOTSEL, cargar `build-server/doom_server.uf2` a C y el [firmware de GAME](../../docs/05_RUNBOOK.md#firmware-de-juego-y-datos-separados) reconstruido con telemetría a A. Conservar los datos shareware que A ya tiene.
 2. Con las placas apagadas, unir A GP0 (pin 1) con C GP1 (pin 2) y GND de A con GND de C (pin 3 disponible). Conservar B GP0 → A GP1. Alimentar las tres por USB independiente.
 3. Abrir el puerto USB CDC de C. El nombre suele ser `/dev/ttyACM0` en Linux, aunque puede variar. Arrancar una partida desde el mando y comprobar mapa, vida, armadura, contadores, tiempo y score. Desconectar solo la señal A → C para observar `GAME offline`, reconectar para verificar recuperación y jugar con C desconectada para comprobar autonomía de A.
+4. Las líneas de CDC incluyen `fps=` y, en partida, `frame_ms=`, medidos por A sobre los cuadros enviados a la TFT. `n/a` indica que todavía no hay una ventana completa o que A tiene firmware con telemetría v1. Actualizar C antes que A, porque un C anterior descarta las tramas v2 ([compatibilidad](../../docs/06_PROTOCOL.md#compatibilidad-con-la-versión-1)).
 
 Protocolo y cálculo en [06_PROTOCOL](../../docs/06_PROTOCOL.md). Cableado en [02_HARDWARE](../../docs/02_HARDWARE.md).
 
@@ -34,7 +35,7 @@ C se conecta a una red Wi-Fi de 2.4 GHz existente con DHCP. Usa una red local qu
    ```
 
 3. Abre el USB CDC de C y espera `Dashboard: http://<IP>/`. El servidor vuelve a anunciar su IP cada 10 s mientras está conectado. Abre esa dirección en el navegador.
-4. Inicia una partida. Comprueba que el mapa, la vida, los contadores y el score se actualizan. Para inspeccionar la respuesta JSON, abre `http://<IP>/api/status`. Retira y vuelve a colocar la señal UART para ver el cambio de estado del enlace.
+4. Inicia una partida. Comprueba que el mapa, la vida, los contadores, el score, los FPS y el tiempo de cuadro se actualizan. Para inspeccionar la respuesta JSON, abre `http://<IP>/api/status`. `fps` y `frame_ms` aparecen también en espera y valen `null` sin medición o sin enlace. Retira y vuelve a colocar la señal UART para ver el cambio de estado del enlace.
 
 Con GAME v2, cada snapshot añade una línea `seq=N pad=on buttons=0x.. latched=0x.. turn=N` o `seq=N pad=off`. Sirve para comparar el estado del mando sin abrir el navegador.
 

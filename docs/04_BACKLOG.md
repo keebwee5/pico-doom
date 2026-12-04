@@ -16,6 +16,7 @@
 | F3.2 | Firmware mando | Equipo + operador | 8 botones + ADC, pruebas | BUILD-PASS / HOST-TEST-PASS, mando reportado |
 | F4.1 | UART telemetría | Equipo + operador | Parser y serie de pruebas | BUILD-PASS / HOST-TEST-PASS |
 | F4.2 | HTTP/dashboard/score | Equipo + operador | Web local con métricas reales | BUILD-PASS / HOST-TEST-PASS |
+| F4.3 | FPS y métricas en el servidor | Angel + operador | FPS de la TFT en `/api/status` comparado con conteo físico | BUILD-PASS / HOST-TEST-PASS |
 | F5.3 | Visualizador de inputs | Diego Navarro | Botones y giro del mando en el dashboard | BUILD-PASS / HOST-TEST-PASS, NOT-RUN-HW |
 | F5.1 | Integración | Equipo | Demo completa y fallos conocidos | TODO |
 | F5.2 | Presentación | Equipo | Guion, diapositivas/argumentos | TODO |

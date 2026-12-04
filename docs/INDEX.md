@@ -4,7 +4,7 @@
 
 **Foco actual** · F4, conectar y probar la Pico C. [Instrucciones de SERVER](../firmware/server/README.md).
 
-**Actualización** · 2026-11-27.
+**Actualización** · 2026-12-04.
 
 ## Documentos de referencia
 
@@ -35,7 +35,7 @@
 | F1 ST7735 | BUILD-PASS | Patrón visible reportado | Registrar foto y medición SPI |
 | F2 DOOM+video | BUILD-PASS | Arranque reportado y flash verificada en host | Registrar video y mediciones |
 | F3 Controlador | BUILD-PASS / HOST-TEST-PASS | Mando operativo reportado | Registrar acciones, latencia y pérdida de enlace |
-| F4 Servidor | BUILD-PASS / HOST-TEST-PASS | T-401 y T-402. Sin prueba física | Cablear y probar UART, Wi-Fi y score |
+| F4 Servidor | BUILD-PASS / HOST-TEST-PASS | T-401 a T-404 (telemetría v2, inputs y FPS). Sin prueba física | Cablear y probar UART, Wi-Fi, score y FPS |
 | F5 Integración/demo | PROPOSED | Sin pruebas | Pruebas end-to-end |
 
 **Regla:** cada dato marcado `PASS-HW` debe tener evidencia real identificable en `tests/RESULTS.md`.

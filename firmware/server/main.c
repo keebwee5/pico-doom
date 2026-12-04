@@ -7,6 +7,15 @@
 #include <inttypes.h>
 #include <stdio.h>
 
+// Formats a tenths metric for the CDC log.
+static const char *tenths(char *buffer, size_t size, uint16_t value)
+{
+    if (value == TELEMETRY_METRIC_UNAVAILABLE)
+        return "n/a";
+    snprintf(buffer, size, "%u.%u", value / 10u, value % 10u);
+    return buffer;
+}
+
 int main(void)
 {
     telemetry_parser_t parser = {0};
@@ -28,6 +37,11 @@ int main(void)
             connected = false;
             parser = (telemetry_parser_t){0};
             input_hold_reset(&input_hold);
+            // Drop the expired snapshot so no stale reading survives the timeout.
+            state = (telemetry_state_t){
+                .fps_x10 = TELEMETRY_METRIC_UNAVAILABLE,
+                .frame_ms_x10 = TELEMETRY_METRIC_UNAVAILABLE
+            };
             puts("GAME offline");
         }
         for (unsigned i = 0; i < 32 && uart_is_readable(uart0); ++i) {
@@ -50,13 +64,17 @@ int main(void)
                 else
                     printf("seq=%u pad=off\n", state.sequence);
             }
+            char fps[8], frame_ms[8];
             if (state.map == 0) {
-                printf("seq=%u waiting for a player level\n", state.sequence);
+                printf("seq=%u waiting for a player level fps=%s\n", state.sequence,
+                       tenths(fps, sizeof(fps), state.fps_x10));
             } else {
-                printf("seq=%u E%uM%u hp=%u armor=%u kills=%u items=%u secrets=%u time=%us score=%" PRId32 "\n",
+                printf("seq=%u E%uM%u hp=%u armor=%u kills=%u items=%u secrets=%u time=%us score=%" PRId32
+                       " fps=%s frame_ms=%s\n",
                        state.sequence, state.episode, state.map, state.health, state.armor,
                        state.kills, state.items, state.secrets, state.seconds,
-                       telemetry_score(&state));
+                       telemetry_score(&state), tenths(fps, sizeof(fps), state.fps_x10),
+                       tenths(frame_ms, sizeof(frame_ms), state.frame_ms_x10));
             }
         }
         dashboard_poll(&state, connected,

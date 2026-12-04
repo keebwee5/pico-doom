@@ -101,3 +101,25 @@ Para cada ejecución agregar subsección con conexión, comando, logs y ubicaci�
 - Verificación de la ruta embebida: `dashboard.c` compilado en host con stubs de lwIP generó los JSON de cada estado (respuesta máxima < 400 B de 512 disponibles) y el cuerpo servido en `/input-overlay.js` fue idéntico al archivo fuente. La página y el script extraídos del firmware se cargaron en Chrome headless a 390×844 y 1280×800 con un servidor local simulado: menú, partida, mando desconectado, GAME v1, UART caído y HTTP 503 mostraron el estado esperado sin errores de JavaScript. Verificación ad hoc en `/tmp`, no incluida en el repositorio. `HOST-TEST-PASS`.
 - `python3 tests/input_tap_visibility_sim.py` estimó la visibilidad de toques breves con la cadencia actual. Sin retención: 30 ms → 3,5 %, 100 ms → 9,9 %, 250 ms → 23,6 %. Con latch en GAME y retención de 1000 ms: 95,5–100 %. Con 1500 ms: 100 % en todos los casos simulados. Modelo, no medición.
 - `NOT-RUN-HW`. Seguir la [prueba en placa](../../firmware/server/README.md#visualizador-de-inputs) y registrar video del dashboard junto al mando y el log CDC de C.
+
+## T-404 — FPS y métricas en el servidor, F4.3
+
+- 2026-12-04, rama `feature/fps-metricas` rebasada sobre `feature/controller-input-overlay` (`830747e`), sin publicar. Target Pico 2 W, Pico SDK 2.3.1 (`079c6f3`), ARM GCC 15.2 (`15_2_Rel1` del SDK), picotool 2.3.1 y ThumbyDOOM `22070a1`. Sin placa ni conexión física.
+- Pruebas host, con `-std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all`. `telemetry_link_test`, `frame_meter_test`, `status_json_test`, `input_hold_test` y `controller_link_test` salieron 0.
+  - `telemetry_link_test` suma a las pruebas de F5.3 los bytes 21–24 en little-endian, el ida y vuelta de valores medidos, `0xFFFE` frente a `0xFFFF` y el rechazo de un byte de métrica corrupto.
+  - El medidor se probó con intervalos sintéticos de 50 ms (20.0 FPS), 58.8 ms (17.0 FPS, 58.8 ms), irregulares (4.0 FPS) y 30.3 ms (33.0 FPS). También caducidad exacta a 3 s, reinicio tras pausa, un cuadro lento (0.4 FPS), saturación en `0xFFFE` y tiempo mayor que 2³² µs.
+  - `status_json_test` verifica número con un decimal, `null` sin medición, con trama v1 decodificada y con enlace vencido, peor caso de longitud y búfer insuficiente.
+  - `HOST-TEST-PASS`.
+- La respuesta completa de `/api/status` en el peor caso, con cabecera, campos del mando y métricas, ocupa 378 B de los 512 que reserva `dashboard.c`.
+- `node tests/input_overlay_test.js` y `python3 tests/input_tap_visibility_sim.py` de F5.3 siguen pasando. El JavaScript de `page[]` se extrajo y se ejecutó en Node 24 con DOM, `fetch` y overlay simulados. Se verificaron FPS y tiempo de cuadro con valor, con `null` y sin el campo, que muestran «—»; score negativo; espera; UART caída; fallo HTTP; recuperación; y las llamadas `overlay.update` y `overlay.clear('http')`. Salida `Dashboard states passed`. `HOST-TEST-PASS`.
+- Builds con `PICO_SDK_PATH=$HOME/.pico-sdk/sdk/2.3.1`, `PICO_TOOLCHAIN_PATH=$HOME/.pico-sdk/toolchain/15_2_Rel1` y picotool local, todos con salida 0. Comparados con la base `830747e` y la misma herramienta. `BUILD-PASS`.
+
+  | Firmware | Base `830747e` | Esta rama |
+  | --- | --- | --- |
+  | GAME, `build-doom-st7735.sh` (bin / UF2) | 280 300 / 561 152 B | 280 588 / 562 176 B |
+  | GAME `.bss` | 452 320 B | 452 352 B |
+  | SERVER sin Wi-Fi (bin) | 24 472 B | 24 664 B |
+  | SERVER con Wi-Fi ficticio (bin) | 313 892 B | 314 508 B |
+
+  `__flash_binary_end` de GAME quedó en `0x1004480c`, antes de los datos en `0x10100000`. SERVER compiló sin warnings. Los 8 warnings de GAME son los mismos de la base y vienen del upstream.
+- `NOT-RUN-HW`. Falta comparar el FPS reportado con un conteo físico, como video con cronómetro o analizador en CS de la TFT. También falta verificar `fps: null` al retirar A → C, la recuperación al reconectar y que A siga jugando sin C.

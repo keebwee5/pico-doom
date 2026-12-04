@@ -1,4 +1,5 @@
 #include "dashboard.h"
+#include "status_json.h"
 
 #include "lwip/apps/fs.h"
 #include "lwip/apps/httpd.h"
@@ -45,7 +46,8 @@ static const char page[] =
     "const overlay=window.PicoInputOverlay?"
     "PicoInputOverlay.mount(document.querySelector('#input-overlay')):null;"
     "const fields=[['level','Mapa'],['health','Vida'],['armor','Armadura'],['kills','Bajas'],"
-    "['items','Objetos'],['secrets','Secretos'],['seconds','Tiempo (s)'],['score','Puntuación']];"
+    "['items','Objetos'],['secrets','Secretos'],['seconds','Tiempo (s)'],['score','Puntuación'],"
+    "['fps','FPS (TFT)'],['frame_ms','Cuadro (ms)']];"
     "const values={};for(const [key,label] of fields){"
     "const box=document.createElement('div'),term=document.createElement('dt');"
     "term.textContent=label;values[key]=document.createElement('dd');"
@@ -57,7 +59,7 @@ static const char page[] =
     "statusLine.textContent=state.active?'Partida en curso':"
     "state.connected?'Esperando una partida':'GAME sin señal UART';"
     "if(state.active){state.level='E'+state.episode+'M'+state.map;"
-    "for(const [key] of fields)values[key].textContent=state[key]}"
+    "for(const [key] of fields)values[key].textContent=state[key]?\?'—'}"
     "}catch{metrics.hidden=true;statusLine.textContent='Sin conexión con la Pico C';"
     "if(overlay)overlay.clear('http')}"
     "setTimeout(refresh,1000)}refresh();</script></html>";
@@ -107,6 +109,10 @@ static bool append_status(char *response, unsigned capacity, unsigned *len)
                           pad ? "true" : "false", pad ? latest->buttons : 0u,
                           pad ? (unsigned)latest_buttons_recent : 0u, pad ? latest->turn : 0);
     }
+    // Presentation metrics are published in every state and are null when unavailable.
+    char metrics[STATUS_JSON_METRICS_MAX];
+    ok = ok && status_json_metrics(metrics, sizeof(metrics), latest, uart_connected) >= 0;
+    ok = ok && append(response, capacity, len, "%s", metrics);
     return ok && append(response, capacity, len, "}");
 }
 

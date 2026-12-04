@@ -9,6 +9,7 @@
 #include "i_timer.h"
 #include "../../input/controller_link.h"
 #include "../../telemetry/link.h"
+#include "frame_meter.h"
 
 #include "hardware/uart.h"
 #include "pico/stdlib.h"
@@ -17,6 +18,8 @@
 
 _Static_assert(CONTROLLER_BAUD == TELEMETRY_BAUD, "UART0 requires a common baud rate");
 _Static_assert(TELEMETRY_SIZE <= 32, "A telemetry frame must fit in the PL011 TX FIFO");
+_Static_assert(FRAME_METER_UNAVAILABLE == TELEMETRY_METRIC_UNAVAILABLE,
+               "The frame meter and the wire must agree on the unavailable value");
 
 static void init_game_uart(void)
 {
@@ -73,16 +76,15 @@ void PicoDoom_SendTelemetry(void)
         return;
 
     init_game_uart();
-    // An idle PL011 has room for the whole frame in its 32-byte FIFO.
+    // An idle PL011 has room for the whole frame in its 32-byte FIFO, so the
+    // writes below never wait. A busy transmitter defers the send to a later tic.
     if (uart_get_hw(uart0)->fr & UART_UARTFR_BUSY_BITS)
         return;
 
-    telemetry_state_t state = {
-        .sequence = sequence++,
-        .fps_x10 = TELEMETRY_METRIC_UNAVAILABLE,
-        .frame_ms_x10 = TELEMETRY_METRIC_UNAVAILABLE
-    };
+    telemetry_state_t state = { .sequence = sequence++ };
     fill_controller_snapshot(&state, now);
+    // Presentation rate is sent in every state, including the title demo and menus.
+    PicoDoom_ReadFrameRate(&state.fps_x10, &state.frame_ms_x10);
     if (gamestate == GS_LEVEL && !demoplayback && usergame) {
         const player_t *player = &players[consoleplayer];
         state.episode = gameepisode;
