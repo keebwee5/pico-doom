@@ -20,7 +20,7 @@ flowchart LR
 | **B · CONTROLLER** | Lee ocho botones y un potenciómetro para el giro horizontal. | [Montaje y controles](firmware/controller/README.md) |
 | **C · SERVER** | Recibe telemetría por UART, calcula el score y ofrece un dashboard HTTP en la red local. | [Servidor y Wi-Fi](firmware/server/README.md) |
 
-El dashboard muestra mapa, vida, armadura, bajas, objetos, secretos, tiempo y puntuación. La consola puede ejecutar el motor sin una PC. El dashboard requiere una red Wi-Fi local de 2.4 GHz para conectar la Pico C y el navegador. Consulta el [protocolo de telemetría](docs/06_PROTOCOL.md) para el formato de trama, el timeout y la fórmula de puntuación.
+El dashboard muestra mapa, vida, armadura, bajas, objetos, secretos, tiempo, puntuación y los FPS con que GAME actualiza la pantalla. La consola puede ejecutar el motor sin una PC. El dashboard requiere una red Wi-Fi local de 2.4 GHz para conectar la Pico C y el navegador. Consulta el [protocolo de telemetría](docs/06_PROTOCOL.md) para el formato de trama, el timeout y la fórmula de puntuación.
 
 ## Compilar y probar
 

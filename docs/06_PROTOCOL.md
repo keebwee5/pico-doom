@@ -32,13 +32,23 @@ UART0 de GAME GP0 a SERVER GP1, 115200 8N1. Cada 250 ms aproximadamente, GAME in
 | 23–24 | Tiempo de cuadro en ms × 10, `u16` LE. `0xFFFF` = medición no disponible |
 | 25 | CRC-8 de bytes 1–24, mismo polinomio |
 
-Con el bit 0 de banderas en 0, GAME envía los bytes 18–19 en 0 y el byte 20 en 128. El estado del mando reutiliza el timeout de 120 ms de GAME: al vencer, el snapshot siguiente lo reporta desconectado y sin botones. Los bytes 21–24 quedan reservados para la métrica de rendimiento (tarea FPS). Mientras no exista una medición fiable, GAME envía `0xFFFF`.
+Con el bit 0 de banderas en 0, GAME envía los bytes 18–19 en 0 y el byte 20 en 128. El estado del mando reutiliza el timeout de 120 ms de GAME: al vencer, el snapshot siguiente lo reporta desconectado y sin botones. Los bytes 21–24 llevan la medición de presentación descrita abajo. Se envían en todos los estados, incluso con mapa 0. Mientras no exista una medición reciente, GAME envía `0xFFFF`. Un valor medido satura en `0xFFFE`, así que nunca se confunde con el marcador.
 
 ### Compatibilidad con la versión 1
 
-SERVER acepta tramas v1 de 18 bytes (bytes 0–16 iguales a v2 y CRC en el byte 17) y v2 en el mismo flujo. La longitud se deduce del byte de versión; una versión desconocida se descarta y el parser busca la siguiente sincronía. Una trama v1 no trae datos del mando ni de rendimiento, así que `/api/status` omite esos campos. GAME solo emite v2. Actualizar SERVER antes o junto con GAME; un SERVER antiguo descarta las tramas v2 y reporta `GAME sin señal UART`.
+SERVER acepta tramas v1 de 18 bytes (bytes 0–16 iguales a v2 y CRC en el byte 17) y v2 en el mismo flujo. La longitud se deduce del byte de versión; una versión desconocida se descarta y el parser busca la siguiente sincronía. Una trama v1 no trae datos del mando ni de rendimiento: `/api/status` omite los campos del mando y publica `fps` y `frame_ms` como `null`. GAME solo emite v2. Actualizar SERVER antes o junto con GAME; un SERVER antiguo descarta las tramas v2 y reporta `GAME sin señal UART`.
 
 Mapa 0 identifica espera fuera de un nivel de usuario, incluida la demo automática y la intermisión. Los contadores vienen del jugador local, con saturación al rango de la trama. Los segundos son tics de nivel entre 35, con truncamiento.
+
+### FPS de presentación, tics y consulta web
+
+Hay tres ritmos distintos y el dashboard solo muestra el primero como FPS:
+
+- **FPS de presentación.** Cuadros que GAME terminó de enviar a la TFT. `doom_lcd_present()` se ejecuta una vez por cuadro entregado por el motor, desde `I_FinishUpdate()`, solo cuando el renderizador liberó un cuadro nuevo. Incluye los cuadros del efecto *melt*. `st7735_write()` retorna cuando el periférico SPI quedó inactivo, así que la marca de tiempo corresponde a un cuadro que ya salió de GAME. El medidor de `frame_meter.h` usa `time_us_64()`, reloj monotónico de 64 bits. Cierra una ventana en la primera presentación que ocurre al menos 1 s después de abrirla y calcula `fps = cuadros / tiempo` entre la primera y la última marca. El tiempo de cuadro es el promedio de esos intervalos. Un resultado de más de 3 s o una ventana abierta más de 3 s pasan a no disponibles. Tras una pausa así, la siguiente ventana empieza de cero, sin promediar la pausa. Por eso un ritmo menor que ≈0.33 FPS se reporta como no disponible.
+- **Tics de DOOM.** La lógica del juego avanza a 35 tics por segundo, `TICRATE`, independientemente de cuántos cuadros se dibujen. Los segundos del nivel salen de esos tics.
+- **Consulta del navegador.** La página pide `/api/status` cada segundo y la telemetría llega cada 250 ms. Ninguno de esos dos ritmos cambia la medición de FPS. Solo determinan cada cuánto se ve el último valor.
+
+El medidor y el envío de telemetría corren en el núcleo 0: el motor presenta desde `D_RunFrame` y envía desde `G_Ticker`. El núcleo 1 solo ejecuta el mezclador de sonido, que está desactivado.
 
 ## Score local por nivel
 
@@ -60,6 +70,14 @@ Con el enlace UART activo y una trama v2, el JSON incluye además los campos del
 | `buttons` | Máscara actual, bits 0–7 = W, A, S, D, FIRE, USE, WEAPON, MENU |
 | `buttons_recent` | Botones vistos en los últimos 1500 ms, incluidos toques más cortos que un snapshot |
 | `turn` | Giro de −100 a +100 |
+
+El JSON siempre incluye `fps` y `frame_ms`, números con un decimal o `null`. Valen `null` sin medición reciente, con GAME v1 o sin enlace UART, y se publican también en espera (`active: false`), por ejemplo durante la demo del título. Al vencer el enlace, SERVER borra el snapshot, así que no se publica una lectura caducada. El formato de estos dos campos vive en `firmware/server/status_json.h` y se prueba en host.
+
+```json
+{"connected":true,"active":true,"episode":1,"map":3,"health":87,"armor":25,"kills":4,"items":2,"secrets":1,"seconds":30,"score":630,"sequence":7,"controller_connected":true,"buttons":1,"buttons_recent":17,"turn":0,"fps":17.3,"frame_ms":57.8}
+{"connected":true,"active":false,"controller_connected":false,"buttons":0,"buttons_recent":0,"turn":0,"fps":20.5,"frame_ms":48.8}
+{"connected":false,"active":false,"fps":null,"frame_ms":null}
+```
 
 Con el mando desconectado, `buttons`, `buttons_recent` y `turn` valen 0. Sin enlace UART o con GAME v1, los cuatro campos se omiten. Así el navegador distingue mando desconectado (`controller_connected:false`), GAME sin señal (`connected:false`) y fallo HTTP (la consulta falla).
 

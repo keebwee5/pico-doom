@@ -115,3 +115,31 @@ Para cada ejecución agregar subsección con conexión, comando, logs y ubicaci�
 - SERVER sin Wi-Fi y con `-DDOOM_WIFI_CONFIG` (header ficticio): salida 0. Con Wi-Fi, `text` 336 980 B en `main` → 345 508 B tras el merge (+8 528 B), `bss` 35 752 B en ambos, UF2 666 624 B → 683 520 B. GAME con `scripts/build-doom-st7735.sh`: salida 0, sin cambios respecto a T-403. `BUILD-PASS`.
 - Página y script extraídos de `dashboard.c` y servidos por un HTTP local con respuestas simuladas, en Chrome headless a 320, 390 y 1280 px: espera sin datos del mando (panel oculto), espera con mando, partida con botones, retenidos y giro, mando desconectado, UART caída, HTTP 503 y recuperación. El panel se muestra con el primer `controller_connected` y en cada pérdida apaga botones y centra el giro. `fps`/`frame_ms` siguen leyéndose por la página. Sin desbordamiento horizontal ni errores de JavaScript. `HOST-TEST-PASS`.
 - `NOT-RUN-HW`.
+
+## T-404 — FPS y métricas en el servidor, F4.3
+
+- 2026-12-04, rama `feature/fps-metricas` apilada sobre `feature/controller-input-overlay`, con el merge de `main` de F5.3 (`14ba77c`). Target Pico 2 W, Pico SDK 2.3.1 (`079c6f3`), ARM GCC 15.2 (`15_2_Rel1` del SDK), picotool 2.3.1 y ThumbyDOOM `22070a1`. Sin placa ni conexión física.
+- Pruebas host, con `-std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all`. `telemetry_link_test`, `frame_meter_test`, `status_json_test`, `input_hold_test` y `controller_link_test` salieron 0.
+  - `telemetry_link_test` suma a las pruebas de F5.3 los bytes 21–24 en little-endian, el ida y vuelta de valores medidos, `0xFFFE` frente a `0xFFFF` y el rechazo de un byte de métrica corrupto.
+  - El medidor se probó con intervalos sintéticos de 50 ms (20.0 FPS), 58.8 ms (17.0 FPS, 58.8 ms), irregulares (4.0 FPS) y 30.3 ms (33.0 FPS). También caducidad exacta a 3 s, reinicio tras pausa, un cuadro lento (0.4 FPS), saturación en `0xFFFE` y tiempo mayor que 2³² µs.
+  - `status_json_test` verifica número con un decimal, `null` sin medición, con trama v1 decodificada y con enlace vencido, peor caso de longitud y búfer insuficiente.
+  - `HOST-TEST-PASS`.
+- La respuesta completa de `/api/status` en el peor caso, con cabecera, campos del mando y métricas, ocupa 378 B de los 512 que reserva `dashboard.c`.
+- `node tests/input_overlay_test.js` de F5.3 sigue pasando. La página del rediseño se extrajo de `dashboard.c` y se sirvió con el `input-overlay.js` real y respuestas simuladas de `/api/status`. Chromium headless 1243 leyó el DOM tras 3 s en cada caso:
+  - partida con 17.3 FPS: `fps` 17.3, `frame_ms` 57.8 y score 630;
+  - `fps: null` y campos ausentes: «—» en ambas casillas, sin afectar el score;
+  - espera: 20.5 / 48.8 FPS y «Esperando una partida»;
+  - UART caída y HTTP 500: «—», panel del mando oculto y su mensaje de estado.
+
+  `HOST-TEST-PASS`.
+- Builds con `PICO_SDK_PATH=$HOME/.pico-sdk/sdk/2.3.1`, `PICO_TOOLCHAIN_PATH=$HOME/.pico-sdk/toolchain/15_2_Rel1` y picotool local, todos con salida 0. Comparados con la base `14ba77c` y la misma herramienta. `BUILD-PASS`.
+
+  | Firmware | Base `14ba77c` | Esta rama |
+  | --- | --- | --- |
+  | GAME, `build-doom-st7735.sh` (bin / UF2) | 280 300 / 561 152 B | 280 588 / 562 176 B |
+  | GAME `.bss` | 452 320 B | 452 352 B |
+  | SERVER sin Wi-Fi (bin) | 24 472 B | 24 664 B |
+  | SERVER con Wi-Fi ficticio (bin) | 317 916 B | 318 476 B |
+
+  `__flash_binary_end` de GAME quedó en `0x1004480c`, antes de los datos en `0x10100000`. SERVER compiló sin warnings. Los 8 warnings de GAME son los mismos de la base y vienen del upstream.
+- `NOT-RUN-HW`. Falta comparar el FPS reportado con un conteo físico, como video con cronómetro o analizador en CS de la TFT. También falta verificar `fps: null` al retirar A → C, la recuperación al reconectar y que A siga jugando sin C.
