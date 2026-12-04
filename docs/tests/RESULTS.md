@@ -11,6 +11,7 @@
 - T-102: throughput SPI y estimación/medición FPS con patrón.
 - T-201: DOOM inicia, frames legibles, tiempos, memoria.
 - T-301: 8 botones + ADC y latencia/desconexión.
+- T-302: joystick analógico, eje X con calibración, zona muerta y saturación.
 - T-401: serialización/parseo UART, pérdida/corrupción.
 - T-402: dashboard HTTP local con información recibida por UART.
 - T-501: secuencia completa sin PC corriendo DOOM.
@@ -75,6 +76,13 @@ Para cada ejecución agregar subsección con conexión, comando, logs y ubicaci�
 
 - TFT de A: patrón visible reportado para firmware `bf82a2b`. Arranque de DOOM en A reportado después de cargar firmware y datos por BOOTSEL. Fuentes: [F1.1](../tasks/F1.1.md) y [F2.1](../tasks/F2.1.md).
 - Mando B por UART: respuesta reportada tras cablear B GP0 → A GP1 y GND. Fuente: [F3.2](../tasks/F3.2.md), checkpoint `2b38984`. Conservar los reportes como evidencia preliminar. Quedan por registrar fotos o video, identificación individual, acción por acción y mediciones para `PASS-HW`.
+
+## T-302 — Joystick analógico para el giro
+
+- 2026-12-02. Base `f0757d4`, rama `feature/analog-joystick`, Pico SDK 2.3.1, target `pico2_w`. Sin placas conectadas.
+- `cmake -S firmware/controller -B build-controller-OFF -G Ninja -DPICO_BOARD=pico2_w -DCMAKE_BUILD_TYPE=MinSizeRel` y la variante con `-DJOYSTICK_INVERT_X=ON` compilaron con salida 0; UF2 de 15 872 B en ambas y binarios distintos, lo que confirma que la opción llega al código. `BUILD-PASS`.
+- `tests/controller_axis_test.c` con `JOYSTICK_INVERT_X=0` y `=1`, y `tests/controller_link_test.c`, salieron 0 con `-Wall -Wextra -Werror`. Cubren calibración de centro, zona muerta (ruido de ±160 cuentas da 0), saturación en extremos y margen de borde, simetría, signo, monotonicidad y rango ±100 para centros de 1024 a 3071. `HOST-TEST-PASS`.
+- `NOT-RUN-HW`. Primer paso en placa: con el joystick suelto, energizar B y comprobar en partida que no gira; luego empujar a la derecha y a la izquierda, comprobar que el sentido coincide, que al soltar vuelve a neutro y que los ocho botones siguen funcionando mientras se gira.
 
 ## T-401 — Telemetría de nivel y score, F4.1
 
